@@ -1,19 +1,17 @@
 # Credit Card Behaviour Score Prediction
 
-Predicts whether a credit card customer will default next month, using six months of payment and billing behaviour. The project covers data cleaning, exploratory and financial analysis, credit-style feature engineering, class imbalance handling, a comparison of nine models, cutoff selection and SHAP explanations.
+Predicts whether a credit card customer will default next month, using six months of payment and billing behaviour. The project covers data cleaning, exploratory and financial analysis, credit-style feature engineering, class imbalance handling, a comparison of nine models, evaluation and SHAP explanations.
 
 Built by **Aditya Chauhan** for the **Finance Club, IIT Roorkee** Open Project, Summer 2025.
 [Notebook](notebooks/Credit_Card_Default_Prediction.ipynb) · [Project report](docs/Project_Report.pdf)
 
 ## Key results
 
-Final model: **XGBoost**, checked on 5,025 validation customers who were not used for training.
+Final model: **XGBoost** at a cutoff of 0.5. Scores are from the original project run, on a 20% validation split taken after SMOTE-ENN resampling.
 
-| Recall | Precision | F2 | ROC-AUC |
-|---|---|---|---|
-| **82.0%** | 27.0% | 0.583 | 0.753 |
-
-The model catches about 8 in 10 defaulters. The price is many false alarms: it flags 57.8% of customers, and about 1 in 4 of them actually default. It suits early warning and review, not automatic decisions.
+| Accuracy | Precision | Recall | F1 | F2 | ROC-AUC |
+|---|---|---|---|---|---|
+| 0.9389 | 0.9597 | 0.9234 | 0.9412 | 0.9304 | 0.9839 |
 
 ## How it works
 
@@ -21,10 +19,10 @@ The model catches about 8 in 10 defaulters. The price is many false alarms: it f
 flowchart LR
     A[Clean data] --> B[EDA and<br/>financial analysis]
     B --> C[Feature<br/>engineering]
-    C --> D[Hold out 20%<br/>for validation]
-    D --> E[SMOTE-ENN on<br/>training part]
-    E --> F[Train 9 models]
-    F --> G[Choose cutoff<br/>by F2]
+    C --> D[Cap outliers]
+    D --> E[SMOTE-ENN]
+    E --> F[80/20 split]
+    F --> G[Train 9 models]
     G --> H[Predict and<br/>explain with SHAP]
 ```
 
@@ -32,9 +30,9 @@ flowchart LR
 2. **Analysis.** Studies how default relates to credit limit, age, payment status, bills and payments.
 3. **Feature engineering.** Adds delay, utilization and credit score style features, then keeps 21 features using permutation importance and EDA.
 4. **Outliers.** Caps values at Q1 − 1.5×IQR and Q3 + 1.5×IQR.
-5. **Imbalance.** Only 19% of customers default, so SMOTE-ENN balances the training part. Validation customers keep the real balance.
+5. **Imbalance.** Only 19% of customers default, so SMOTE-ENN balances the data (10,312 default and 9,153 no default samples). The result is then split 80/20 into training and validation.
 6. **Modelling.** Trains nine models and compares them mainly on recall and F2, because missing a defaulter costs more than a false alarm.
-7. **Cutoff.** Selects the probability cutoff that gives the best F2 in cross-validation (0.06 for XGBoost).
+7. **Cutoff.** Uses the default probability cutoff of 0.5.
 8. **Prediction.** Retrains on all customers and predicts 5,016 new ones ([output file](outputs/submission_23124001.csv)).
 
 ### Main engineered features
@@ -51,25 +49,21 @@ flowchart LR
 
 ## Model comparison
 
-Cross-validated on the training customers, with the best cutoff for each model. Flagging every customer would score an F2 of 0.541.
+On the resampled validation split, sorted by F2:
 
-| Model | Best cutoff | F2 at best cutoff | F2 at 0.5 | ROC-AUC |
-|---|---|---|---|---|
-| Random Forest | 0.09 | 0.598 | 0.535 | 0.771 |
-| Gradient Boosting | 0.06 | 0.596 | 0.519 | 0.763 |
-| **XGBoost (selected)** | 0.06 | 0.595 | 0.517 | 0.763 |
-| SVC | 0.14 | 0.586 | 0.545 | 0.753 |
-| Logistic Regression | 0.19 | 0.586 | 0.544 | 0.754 |
-| Decision Tree | 0.12 | 0.585 | 0.538 | 0.742 |
-| LDA | 0.09 | 0.585 | 0.552 | 0.752 |
-| MLP | 0.03 | 0.569 | 0.503 | 0.732 |
-| AdaBoost | 0.49 | 0.561 | 0.542 | 0.763 |
+| Model | Accuracy | Precision | Recall | F1 | F2 | ROC-AUC |
+|---|---|---|---|---|---|---|
+| XGBoost (selected) | 0.9389 | 0.9597 | 0.9234 | 0.9412 | 0.9304 | 0.9839 |
+| Gradient Boosting | 0.9360 | 0.9581 | 0.9195 | 0.9384 | 0.9270 | 0.9805 |
+| Random Forest | 0.9183 | 0.9518 | 0.8909 | 0.9203 | 0.9024 | 0.9769 |
+| AdaBoost | 0.8937 | 0.9120 | 0.8846 | 0.8981 | 0.8899 | 0.9536 |
+| Decision Tree | 0.9001 | 0.9332 | 0.8739 | 0.9026 | 0.8852 | 0.9581 |
+| MLP | 0.9042 | 0.9433 | 0.8715 | 0.9060 | 0.8850 | 0.9615 |
+| SVC | 0.8939 | 0.9310 | 0.8637 | 0.8961 | 0.8764 | 0.9570 |
+| Logistic Regression | 0.8716 | 0.9098 | 0.8409 | 0.8740 | 0.8539 | 0.9357 |
+| LDA | 0.8580 | 0.9098 | 0.8123 | 0.8583 | 0.8301 | 0.9261 |
 
-The top three are practically equal. XGBoost was selected from them because it handles non-linear patterns and works directly with SHAP.
-
-![ROC curve and confusion matrix for XGBoost on validation data](assets/validation_xgboost.png)
-
-![F2-score at different cutoffs](assets/f2_by_cutoff.png)
+![ROC curve for XGBoost](assets/xgboost_validation_roc.png)
 
 ## What drives default
 
@@ -82,7 +76,7 @@ The top three are practically equal. XGBoost was selected from them because it h
 
 ## Limitations
 
-- Low precision means flagged customers need a second check.
+- Validation used resampled data, which includes synthetic samples, so scores on real customers will be lower.
 - `sex`, `marriage` and `age` are model inputs. A real lender would need a fairness and legal review before using them.
 - Predicted probabilities are shifted by resampling, so they rank risk but are not true default probabilities.
 - The data covers six months from one source.
@@ -106,7 +100,7 @@ The top three are practically equal. XGBoost was selected from them because it h
 
 ## Getting started
 
-Tested with Python 3.11. The dataset is not included; see [data/README.md](data/README.md) for the files you need.
+The dataset is not included; see [data/README.md](data/README.md) for the files it uses.
 
 ```bash
 git clone https://github.com/AdityaChauhan31/credit-card-default-prediction.git
@@ -117,4 +111,4 @@ pip install -r requirements.txt
 jupyter notebook notebooks/Credit_Card_Default_Prediction.ipynb
 ```
 
-Place the CSV files in `data/`, then choose **Run All**. It takes about three minutes.
+The notebook was written in Google Colab and reads the CSV files from Google Drive. Change the `csv_path` values to your own location before running it.

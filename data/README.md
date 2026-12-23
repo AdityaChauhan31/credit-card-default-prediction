@@ -1,6 +1,6 @@
 # Data
 
-The dataset was provided by the Finance Club, IIT Roorkee, and is not included in this repository. To run the notebook, place these files here:
+The dataset was provided by the Finance Club, IIT Roorkee, and is not included in this repository. The notebook uses these files:
 
 | File | Rows | Description |
 |---|---|---|
